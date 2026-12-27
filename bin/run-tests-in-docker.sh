@@ -29,3 +29,13 @@ docker run \
     --workdir /opt/test-runner \
     --entrypoint /opt/test-runner/bin/run-tests.sh \
     exercism/gdscript-test-runner "$@"
+
+# Run the tests of bin/run-program.sh with the same settings
+docker run \
+    --rm \
+    --network none \
+    --read-only \
+    --mount type=tmpfs,dst=/tmp \
+    --workdir /opt/test-runner \
+    --entrypoint /opt/test-runner/bin/run-program-tests.sh \
+    exercism/gdscript-test-runner
