@@ -21,6 +21,13 @@ if (( $# != 1 )) || [[ -z "$1" ]]; then
     exit 1
 fi
 
+# The program inherits this open end of the calls pipe, so a caller that reads
+# the pipe until it closes also reads the program's calls.
+if [ -n "${INTEROP_CALLS:-}" ]; then
+    exec 9> "${INTEROP_CALLS}"
+    printf '@launched\ttests.results_per_test\tprograms.stdout\n' >&9
+fi
+
 # Create Godot directories
 export XDG_CONFIG_HOME=/tmp/config
 export XDG_DATA_HOME=/tmp/local/share
