@@ -74,6 +74,8 @@ The script in `main.gd` extends `SceneTree` or `MainLoop`, as every script start
 The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named pipes before it starts the script, and the program's library uses them.
 Nothing is built, so there is no build script.
 
+`bin/run-program.sh` starts by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test` and `programs.stdout`, separated by tabs.
+
 GDScript has no call that ends a program at once, because `quit()` waits for the current function to return.
 A program that has to stop at once writes its exit code to the file named in `EXIT_CODE_FILE`, which the script sets, and kills its own process.
 The script then exits with that code.
