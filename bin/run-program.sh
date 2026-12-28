@@ -21,11 +21,16 @@ if (( $# != 1 )) || [[ -z "$1" ]]; then
     exit 1
 fi
 
+features=(tests.results_per_test programs.stdout programs.stdout_per_line)
+
+# The world's interop.gd reads this to know what to send.
+export WORLDS_FEATURES="${features[*]}"
+
 # The program inherits this open end of the calls pipe, so a caller that reads
 # the pipe until it closes also reads the program's calls.
 if [ -n "${INTEROP_CALLS:-}" ]; then
     exec 9> "${INTEROP_CALLS}"
-    printf '@launched\ttests.results_per_test\tprograms.stdout\n' >&9
+    (IFS=$'\t'; printf '@launched\t%s\n' "${features[*]}") >&9
 fi
 
 # Create Godot directories

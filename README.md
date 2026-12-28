@@ -74,7 +74,17 @@ The script in `main.gd` extends `SceneTree` or `MainLoop`, as every script start
 The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named pipes before it starts the script, and the program's library uses them.
 Nothing is built, so there is no build script.
 
-`bin/run-program.sh` starts by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test` and `programs.stdout`, separated by tabs.
+`bin/run-program.sh` starts by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `programs.stdout` and `programs.stdout_per_line`, separated by tabs.
+It also puts the features in `WORLDS_FEATURES`, separated by spaces, and the world's `interop.gd` reads them to know what to send.
+
+### Stdout per line
+
+The world's `interop.gd` registers a Godot `Logger`, which receives every print.
+For each print it sends `@stdout_written` with the line in `main.gd` that printed it, from `Engine.capture_script_backtraces()`, and the text.
+A print inside a function has the function's own line.
+This covers `print`, `prints`, `printt`, `printraw` and the others that write to stdout.
+The print still reaches stdout, and the engine removes the text that the events already cover.
+`printerr` and other writes to stderr stay on stderr.
 
 GDScript has no call that ends a program at once, because `quit()` waits for the current function to return.
 A program that has to stop at once writes its exit code to the file named in `EXIT_CODE_FILE`, which the script sets, and kills its own process.
