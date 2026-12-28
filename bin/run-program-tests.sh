@@ -18,13 +18,17 @@ exit_code=0
 
 # Runs the program, answers each call with the next argument (or "ok" once
 # they run out), and compares the calls, the output and the exit code.
+# With BUILD=1, bin/build-program.sh prepares the program first.
 function check {
     local name="${1}" expected_calls="${2}" expected_output="${3}" expected_exit_code="${4}"
     shift 4
     local work_dir line calls="" output actual_exit_code
     work_dir="$(mktemp -d)"
-    cp -r program-tests/maze "${work_dir}/program"
+    cp -r "program-tests/${PROGRAM:-maze}" "${work_dir}/program"
     mkfifo "${work_dir}/calls" "${work_dir}/replies"
+    if [[ "${BUILD:-}" == 1 ]]; then
+        bin/build-program.sh "${work_dir}/program"
+    fi
 
     INTEROP_CALLS="${work_dir}/calls" INTEROP_REPLIES="${work_dir}/replies" \
         bin/run-program.sh "${work_dir}/program" > "${work_dir}/output" 2>&1 &
@@ -69,6 +73,16 @@ check "an error reply stops the program with exit code 1" \
 check "a done reply stops the program with exit code 0" \
     "${launched}"$'program_started\t0\nmove\t5\n' "" 0 \
     'ok' 'done'
+
+# bin/build-program.sh writes a copy of the program that reports each line it runs.
+traced=$'@launched\ttests.results_per_test\tprograms.stdout\tprograms.executed_lines\n'
+
+BUILD=1 check "a traced program reports each line before it runs" \
+    "${traced}"$'program_started\t0\n@line_started\t5\nmove\t5\n@line_started\t6\ncan_move\t6\n@line_started\t7\nturn_left\t7\n@line_started\t10\n' "finished" 0 \
+    'ok' 'ok' 'ok\ttrue' 'ok'
+
+BUILD=1 PROGRAM=variables check "a traced program reports what each line changed, and loops and calls in order" \
+    "${traced}"$'program_started\t0\n@line_started\t12\n@line_started\t5\n@variable_changed\t5\tsteps\t2\n@variable_changed\t5\ti\t0\n@line_started\t6\nmove\t6\n@line_started\t5\n@variable_changed\t5\ti\t1\n@line_started\t6\nmove\t6\n@line_started\t7\n@variable_changed\t7\tdone\t"walked"\n@line_started\t8\n@variable_changed\t12\tresult\t"walked"\n@line_started\t13\n@variable_changed\t13\tnames\t[]\n@line_started\t14\n@variable_changed\t14\tnames\t["a"]\n@line_started\t15\n@variable_changed\t15\tnames\t["a", "b"]\n' "" 0
 
 # A program with a syntax error never opens the pipes, so nothing serves them.
 work_dir="$(mktemp -d)"
