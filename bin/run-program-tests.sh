@@ -13,7 +13,7 @@
 set -uo pipefail
 
 # bin/run-program.sh sends this line before the program starts.
-launched=$'@launched\ttests.results_per_test\tprograms.stdout\n'
+launched=$'@launched\ttests.results_per_test\tprograms.stdout\tprograms.stdout_per_line\n'
 exit_code=0
 
 # Runs the program, answers each call with the next argument (or "ok" once
@@ -23,7 +23,7 @@ function check {
     shift 4
     local work_dir line calls="" output actual_exit_code
     work_dir="$(mktemp -d)"
-    cp -r program-tests/maze "${work_dir}/program"
+    cp -r "program-tests/${PROGRAM:-maze}" "${work_dir}/program"
     mkfifo "${work_dir}/calls" "${work_dir}/replies"
 
     INTEROP_CALLS="${work_dir}/calls" INTEROP_REPLIES="${work_dir}/replies" \
@@ -55,11 +55,11 @@ function check {
 }
 
 check "calls carry their lines and replies reach the program" \
-    "${launched}"$'program_started\t0\nmove\t5\ncan_move\t6\nturn_left\t7\n' "finished" 0 \
+    "${launched}"$'program_started\t0\nmove\t5\ncan_move\t6\nturn_left\t7\n@stdout_written\t10\tfinished\\n\n' "finished" 0 \
     'ok' 'ok' 'ok\ttrue' 'ok'
 
 check "a false reply takes the other branch" \
-    "${launched}"$'program_started\t0\nmove\t5\ncan_move\t6\nturn_right\t9\n' "finished" 0 \
+    "${launched}"$'program_started\t0\nmove\t5\ncan_move\t6\nturn_right\t9\n@stdout_written\t10\tfinished\\n\n' "finished" 0 \
     'ok' 'ok' 'ok\tfalse' 'ok'
 
 check "an error reply stops the program with exit code 1" \
@@ -69,6 +69,10 @@ check "an error reply stops the program with exit code 1" \
 check "a done reply stops the program with exit code 0" \
     "${launched}"$'program_started\t0\nmove\t5\n' "" 0 \
     'ok' 'done'
+
+PROGRAM=prints check "each print sends its text with the line that printed it" \
+    "${launched}"$'program_started\t0\n@stdout_written\t10\ta\n@stdout_written\t5\thi\\tx\\n\n@stdout_written\t11\tx\\n\nmove\t12\n@stdout_written\t13\tb c\\n\n' \
+    $'ahi\tx\nx\nb c\noops' 0
 
 # A program with a syntax error never opens the pipes, so nothing serves them.
 work_dir="$(mktemp -d)"
