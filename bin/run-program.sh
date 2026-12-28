@@ -21,7 +21,7 @@ if (( $# != 1 )) || [[ -z "$1" ]]; then
     exit 1
 fi
 
-features=(tests.results_per_test programs.stdout programs.structured_errors)
+source "$(dirname "$0")/features.sh"
 
 # The world's interop.gd reads this to know what to send.
 export WORLDS_FEATURES="${features[*]}"

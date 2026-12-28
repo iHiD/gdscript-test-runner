@@ -79,7 +79,7 @@ It also puts the features in `WORLDS_FEATURES`, separated by spaces, and the wor
 ### Structured errors
 
 Before the program runs, `bin/build-program.sh <program-dir>` checks that `main.gd` compiles, with `bin/check.gd`.
-If it doesn't, the build sends one `@error_raised` for each error, with its line and `file`, prints each as `main.gd:<line>: <message>`, and exits with 1.
+If it doesn't, the build sends the features from `bin/features.sh` and one `@error_raised` for each error, with its line and `file`, prints each to stderr as `main.gd:<line>: <message>`, and exits with 1.
 Godot gives no error names or columns, so the type is empty and there are no columns.
 
 - Godot calls every error a "Parse Error", whether the parser or the analyser found it.

@@ -95,11 +95,11 @@ function check_build {
 }
 
 check_build "the build sends a syntax error with its line" syntax-error \
-    $'@error_raised\tsyntax\t6\t\tExpected closing ")" after call arguments.\tfile\tmain.gd' \
+    "${launched}"$'@error_raised\tsyntax\t6\t\tExpected closing ")" after call arguments.\tfile\tmain.gd' \
     'main.gd:6: Expected closing ")" after call arguments.' 1
 
 check_build "the build sends each compile error with its line" compile-error \
-    $'@error_raised\tcompile\t5\t\tFunction "jump()" not found in base self.\tfile\tmain.gd\n@error_raised\tcompile\t6\t\tCannot assign a value of type "String" as "int".\tfile\tmain.gd' \
+    "${launched}"$'@error_raised\tcompile\t5\t\tFunction "jump()" not found in base self.\tfile\tmain.gd\n@error_raised\tcompile\t6\t\tCannot assign a value of type "String" as "int".\tfile\tmain.gd' \
     $'main.gd:5: Function "jump()" not found in base self.\nmain.gd:6: Cannot assign a value of type "String" as "int".' 1
 
 check_build "the build passes a program that compiles" maze "" "" 0
