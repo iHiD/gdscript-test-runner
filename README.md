@@ -72,9 +72,24 @@ When you've made modifications to the code that will result in a new "golden" st
 `bin/run-program.sh <program-dir>` runs `main.gd` in that directory once, with `godot --headless -s main.gd`.
 The script in `main.gd` extends `SceneTree` or `MainLoop`, as every script started with `-s` does.
 The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named pipes before it starts the script, and the program's library uses them.
-Nothing is built, so there is no build script.
 
-`bin/run-program.sh` starts by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test` and `programs.stdout`, separated by tabs.
+`bin/run-program.sh` starts by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `programs.stdout` and `programs.structured_errors`, separated by tabs.
+It also puts the features in `WORLDS_FEATURES`, separated by spaces, and the world's `interop.gd` reads them to know what to send.
+
+### Structured errors
+
+Before the program runs, `bin/build-program.sh <program-dir>` checks that `main.gd` compiles, with `bin/check.gd`.
+If it doesn't, the build sends one `@error_raised` for each error, with its line and `file`, prints each as `main.gd:<line>: <message>`, and exits with 1.
+Godot gives no error names or columns, so the type is empty and there are no columns.
+
+- Godot calls every error a "Parse Error", whether the parser or the analyser found it.
+  If the parser fails, Godot reports only its first error and doesn't analyse the script.
+  So `bin/check.gd` loads a copy of `main.gd` with one more function that can never be analysed.
+  If that function's error is among the errors, the kind is `compile`, and otherwise the one error is a `syntax` error.
+- Godot can report one mistake twice in other words, so each line keeps its first error.
+
+At run time, the world's `interop.gd` sends a script error, such as an index out of range, as `@error_raised` with the kind `runtime`, its line and Godot's message.
+It then sends one `@error_frame_added` for each frame in `main.gd`, most recent first, and stops the program.
 
 GDScript has no call that ends a program at once, because `quit()` waits for the current function to return.
 A program that has to stop at once writes its exit code to the file named in `EXIT_CODE_FILE`, which the script sets, and kills its own process.

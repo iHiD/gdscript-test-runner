@@ -13,7 +13,7 @@
 set -uo pipefail
 
 # bin/run-program.sh sends this line before the program starts.
-launched=$'@launched\ttests.results_per_test\tprograms.stdout\n'
+launched=$'@launched\ttests.results_per_test\tprograms.stdout\tprograms.structured_errors\n'
 exit_code=0
 
 # Runs the program, answers each call with the next argument (or "ok" once
@@ -23,7 +23,7 @@ function check {
     shift 4
     local work_dir line calls="" output actual_exit_code
     work_dir="$(mktemp -d)"
-    cp -r program-tests/maze "${work_dir}/program"
+    cp -r "program-tests/${PROGRAM:-maze}" "${work_dir}/program"
     mkfifo "${work_dir}/calls" "${work_dir}/replies"
 
     INTEROP_CALLS="${work_dir}/calls" INTEROP_REPLIES="${work_dir}/replies" \
@@ -69,6 +69,40 @@ check "an error reply stops the program with exit code 1" \
 check "a done reply stops the program with exit code 0" \
     "${launched}"$'program_started\t0\nmove\t5\n' "" 0 \
     'ok' 'done'
+
+PROGRAM=runtime-error check "a runtime error sends its line, message and frames" \
+    "${launched}"$'program_started\t0\nmove\t9\n@error_raised\truntime\t5\t\tInvalid access of index \'5\' on a base object of type: \'Array\'.\tfile\tmain.gd\n@error_frame_added\t5\tmain.gd\tpick\n@error_frame_added\t11\tmain.gd\trun\n' "before"$'\n'"SCRIPT ERROR: Invalid access of index '5' on a base object of type: 'Array'."$'\n'"          at: pick (res://main.gd:5)"$'\n'"          GDScript backtrace (most recent call first):"$'\n'"              [0] pick (res://main.gd:5)"$'\n'"              [1] run (res://main.gd:11)"$'\n'"              [2] _initialize (res://interop.gd:271)" 1
+
+# Runs bin/build-program.sh on a program, and compares what it sends on the calls pipe, its output and its exit code.
+function check_build {
+    local name="${1}" program="${2}" expected_events="${3}" expected_output="${4}" expected_exit_code="${5}"
+    local work_dir events output actual_exit_code
+    work_dir="$(mktemp -d)"
+    cp -r "program-tests/${program}" "${work_dir}/program"
+    touch "${work_dir}/calls"
+    output="$(INTEROP_CALLS="${work_dir}/calls" bin/build-program.sh "${work_dir}/program" 2>&1)"
+    actual_exit_code=$?
+    events="$(cat "${work_dir}/calls")"
+    if [[ "${events}" == "${expected_events}" && "${output}" == "${expected_output}" && "${actual_exit_code}" == "${expected_exit_code}" ]]; then
+        echo "${name}: passed"
+    else
+        echo "${name}: failed"
+        echo "events: expected $(printf '%q' "${expected_events}"), got $(printf '%q' "${events}")"
+        echo "output: expected $(printf '%q' "${expected_output}"), got $(printf '%q' "${output}")"
+        echo "exit code: expected ${expected_exit_code}, got ${actual_exit_code}"
+        exit_code=1
+    fi
+}
+
+check_build "the build sends a syntax error with its line" syntax-error \
+    $'@error_raised\tsyntax\t6\t\tExpected closing ")" after call arguments.\tfile\tmain.gd' \
+    'main.gd:6: Expected closing ")" after call arguments.' 1
+
+check_build "the build sends each compile error with its line" compile-error \
+    $'@error_raised\tcompile\t5\t\tFunction "jump()" not found in base self.\tfile\tmain.gd\n@error_raised\tcompile\t6\t\tCannot assign a value of type "String" as "int".\tfile\tmain.gd' \
+    $'main.gd:5: Function "jump()" not found in base self.\nmain.gd:6: Cannot assign a value of type "String" as "int".' 1
+
+check_build "the build passes a program that compiles" maze "" "" 0
 
 # A program with a syntax error never opens the pipes, so nothing serves them.
 work_dir="$(mktemp -d)"
