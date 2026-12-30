@@ -73,12 +73,12 @@ When you've made modifications to the code that will result in a new "golden" st
 The script in `main.gd` extends `SceneTree` or `MainLoop`, as every script started with `-s` does.
 The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named pipes before it starts the script, and the program's library uses them.
 
-`bin/run-program.sh` starts by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test` and `programs.stdout`, separated by tabs.
+`bin/run-program.sh` starts by sending one line on the calls pipe, which names the runner's features: `@launched`, then the features listed in `bin/features.sh`, separated by tabs.
 It also puts the features in `WORLDS_FEATURES`, separated by spaces, and the world's `interop.gd` reads them to know what to send.
 
 ### Executed lines
 
-Before the program runs, `bin/build-program.sh <program-dir>` writes a copy of `main.gd` that reports each line it runs, with `bin/trace.gd`.
+Before the program runs, and once `main.gd` compiles, `bin/build-program.sh <program-dir>` writes a copy of `main.gd` that reports each line it runs, with `bin/trace.gd`.
 The copy goes in the folder's `.worlds-traced` folder, next to copies of the world's files.
 When the copy is there, `bin/run-program.sh` runs it and adds `programs.executed_lines` to the features.
 If the copy fails to load, the build removes it and the program runs as it is.
@@ -97,6 +97,30 @@ _trace_line(7, ["steps", "i"], [steps, i]); move()
 - The first blank line after a function gets a call that reports what the function's last line changed, so nothing is lost when a function falls off its end.
 - Statements in inner classes and in lambdas aren't traced.
 - After 10,000 lines the tracer sends `@lines_stopped` and the program carries on untraced.
+
+### Structured errors
+
+Before the program runs, `bin/build-program.sh <program-dir>` checks that `main.gd` compiles, with `bin/check.gd`.
+If it doesn't, the build sends the features from `bin/features.sh` and one `@error_raised` for each error, with its line and `file`, prints each to stderr as `main.gd:<line>: <message>`, and exits with 1.
+Godot gives no error names or columns, so the type is empty and there are no columns.
+
+- Godot calls every error a "Parse Error", whether the parser or the analyser found it.
+  If the parser fails, Godot reports only its first error and doesn't analyse the script.
+  So `bin/check.gd` loads a copy of `main.gd` with one more function that can never be analysed.
+  If that function's error is among the errors, the kind is `compile`, and otherwise the one error is a `syntax` error.
+- Godot can report one mistake twice in other words, so each line keeps its first error.
+
+At run time, the world's `interop.gd` sends a script error, such as an index out of range, as `@error_raised` with the kind `runtime`, its line and Godot's message.
+It then sends one `@error_frame_added` for each frame in `main.gd`, most recent first, and stops the program.
+
+### Stdout per line
+
+The world's `interop.gd` registers a Godot `Logger`, which receives every print.
+For each print it sends `@stdout_written` with the line in `main.gd` that printed it, from `Engine.capture_script_backtraces()`, and the text.
+A print inside a function has the function's own line.
+This covers `print`, `prints`, `printt`, `printraw` and the others that write to stdout.
+The print still reaches stdout, and the engine removes the text that the events already cover.
+`printerr` and other writes to stderr stay on stderr.
 
 GDScript has no call that ends a program at once, because `quit()` waits for the current function to return.
 A program that has to stop at once writes its exit code to the file named in `EXIT_CODE_FILE`, which the script sets, and kills its own process.

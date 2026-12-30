@@ -21,7 +21,7 @@ if (( $# != 1 )) || [[ -z "$1" ]]; then
     exit 1
 fi
 
-features=(tests.results_per_test programs.stdout)
+source "$(dirname "$0")/features.sh"
 
 # bin/build-program.sh writes a copy of the program that reports each line it runs.
 program_dir="${1%/}"
