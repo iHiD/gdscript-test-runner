@@ -72,9 +72,31 @@ When you've made modifications to the code that will result in a new "golden" st
 `bin/run-program.sh <program-dir>` runs `main.gd` in that directory once, with `godot --headless -s main.gd`.
 The script in `main.gd` extends `SceneTree` or `MainLoop`, as every script started with `-s` does.
 The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named pipes before it starts the script, and the program's library uses them.
-Nothing is built, so there is no build script.
 
 `bin/run-program.sh` starts by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test` and `programs.stdout`, separated by tabs.
+It also puts the features in `WORLDS_FEATURES`, separated by spaces, and the world's `interop.gd` reads them to know what to send.
+
+### Executed lines
+
+Before the program runs, `bin/build-program.sh <program-dir>` writes a copy of `main.gd` that reports each line it runs, with `bin/trace.gd`.
+The copy goes in the folder's `.worlds-traced` folder, next to copies of the world's files.
+When the copy is there, `bin/run-program.sh` runs it and adds `programs.executed_lines` to the features.
+If the copy fails to load, the build removes it and the program runs as it is.
+
+`bin/trace.gd` puts a call to the world's line tracer in front of each statement, on the statement's own line, so every line keeps its number:
+
+```gdscript
+_trace_line(7, ["steps", "i"], [steps, i]); move()
+```
+
+- Each call passes the variables in scope: the function's parameters and locals, and the script's own `var` members.
+  The tracer sends `@variable_changed` for each one that has changed since the last line in the same function, naming that line, and then `@line_started`.
+- `elif` and `while` take the call in their condition, as `while _trace_condition(...) and steps < 3:`, so a loop reports its line each time it checks it.
+- A `for` loop's body starts with a call that reports the loop's line again with its new variable.
+- A function's first statement reports its parameters, on that line.
+- The first blank line after a function gets a call that reports what the function's last line changed, so nothing is lost when a function falls off its end.
+- Statements in inner classes and in lambdas aren't traced.
+- After 10,000 lines the tracer sends `@lines_stopped` and the program carries on untraced.
 
 GDScript has no call that ends a program at once, because `quit()` waits for the current function to return.
 A program that has to stop at once writes its exit code to the file named in `EXIT_CODE_FILE`, which the script sets, and kills its own process.

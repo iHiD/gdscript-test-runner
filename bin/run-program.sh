@@ -21,11 +21,23 @@ if (( $# != 1 )) || [[ -z "$1" ]]; then
     exit 1
 fi
 
+features=(tests.results_per_test programs.stdout)
+
+# bin/build-program.sh writes a copy of the program that reports each line it runs.
+program_dir="${1%/}"
+if [[ -f "${program_dir}/.worlds-traced/main.gd" ]]; then
+    program_dir="${program_dir}/.worlds-traced"
+    features+=(programs.executed_lines)
+fi
+
+# The world's interop.gd reads this to know what to send.
+export WORLDS_FEATURES="${features[*]}"
+
 # The program inherits this open end of the calls pipe, so a caller that reads
 # the pipe until it closes also reads the program's calls.
 if [ -n "${INTEROP_CALLS:-}" ]; then
     exec 9> "${INTEROP_CALLS}"
-    printf '@launched\ttests.results_per_test\tprograms.stdout\n' >&9
+    (IFS=$'\t'; printf '@launched\t%s\n' "${features[*]}") >&9
 fi
 
 # Create Godot directories
@@ -39,7 +51,7 @@ EXIT_CODE_FILE=$(mktemp)
 export EXIT_CODE_FILE
 
 # The program runs in the background so that Bash prints no "Killed" line when the program kills itself.
-godot --headless --no-header --path "$1" -s main.gd <&0 &
+godot --headless --no-header --path "$program_dir" -s main.gd <&0 &
 wait $! 2>/dev/null
 exit_code=$?
 
