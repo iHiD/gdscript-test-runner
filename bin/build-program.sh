@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # Synopsis:
-# Prepare a GDScript program once, before it runs: write a copy of main.gd that reports each line it runs.
+# Prepare a GDScript program once, before it runs: write a copy of main.gd that reports each line it runs, with bin/build.gd.
 
 # Arguments:
 # $1: path to the folder that holds main.gd
@@ -31,7 +31,15 @@ mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME"
 
 mkdir -p "$traced_dir"
 find "$program_dir" -maxdepth 1 -type f -exec cp {} "$traced_dir/" \;
-if ! godot --headless --no-header --path "$program_dir" -s "${bin_dir}/trace.gd" -- "${program_dir}/main.gd" "${traced_dir}/main.gd" > /dev/null 2>&1; then
+EXIT_CODE_FILE=$(mktemp)
+export EXIT_CODE_FILE
+
+# bin/build.gd writes its exit code to EXIT_CODE_FILE and kills its own process, which saves Godot's shutdown.
+# It runs in the background so that Bash prints no "Killed" line.
+godot --headless --no-header --path "$program_dir" -s "${bin_dir}/build.gd" -- "${program_dir}/main.gd" "${traced_dir}/main.gd" > /dev/null 2>&1 &
+wait $! 2>/dev/null
+if [[ "$(<"$EXIT_CODE_FILE")" != 0 ]]; then
     rm -r "$traced_dir"
 fi
+rm "$EXIT_CODE_FILE"
 exit 0

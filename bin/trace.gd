@@ -1,18 +1,19 @@
-extends SceneTree
+extends RefCounted
 
 # Synopsis:
 # Write a copy of main.gd with a call to the world's line tracer in front of each statement.
 # Every call goes on the line of its statement, so every line keeps its number.
+# bin/build.gd calls write_traced(), so the tracer needs no Godot launch of its own.
 
 # Arguments:
-# Godot's user arguments: the path of main.gd, then the path to write the copy to.
+# The path of main.gd, then the path to write the copy to.
 # The copy has to be inside the project folder, next to the world's files, so that it can be loaded to check it.
 
 # Output:
-# Exits with 0 if the copy loads without errors, and with 1 otherwise.
+# Returns true if the copy loads without errors, and false otherwise.
 
 # Example:
-# godot --headless --path program -s bin/trace.gd -- program/main.gd program/.worlds-traced/main.gd
+# preload("trace.gd").write_traced("/solution/main.gd", "/solution/.worlds-traced/main.gd")
 
 # The calls look like this, for line 7 of a function with the variables `steps` and `i`:
 #   _trace_line(7, ["steps", "i"], [steps, i]); move()
@@ -41,18 +42,17 @@ var _binding := RegEx.create_from_string("\\bvar\\s+(" + IDENTIFIER + ")")
 var _word_func := RegEx.create_from_string("\\bfunc\\b")
 
 
-func _initialize() -> void:
-	var args := OS.get_cmdline_user_args()
-	var source := FileAccess.get_file_as_string(args[0])
-	var file := FileAccess.open(args[1], FileAccess.WRITE)
-	file.store_string(rewrite(source))
+static func write_traced(main_path: String, copy_path: String) -> bool:
+	var source := FileAccess.get_file_as_string(main_path)
+	var file := FileAccess.open(copy_path, FileAccess.WRITE)
+	file.store_string(new().rewrite(source))
 	file.close()
 
 	var errors := Errors.new()
 	OS.add_logger(errors)
-	var script: Script = load(ProjectSettings.localize_path(args[1]))
+	var script: Script = load(ProjectSettings.localize_path(copy_path))
 	OS.remove_logger(errors)
-	quit(0 if script and errors.count == 0 else 1)
+	return script != null and errors.count == 0
 
 
 class Errors:
