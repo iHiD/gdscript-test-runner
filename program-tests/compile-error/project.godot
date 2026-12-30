@@ -1,0 +1,12 @@
+; With a project file in the folder, Godot skips loading its editor's settings and theme, so it starts in about half the time.
+
+config_version=5
+
+[application]
+
+; Everything the program printed is on its way before the interop layer stops the process.
+run/flush_stdout_on_print=true
+
+[debug]
+
+file_logging/enable_file_logging.pc=false
