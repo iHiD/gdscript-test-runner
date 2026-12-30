@@ -1,17 +1,19 @@
-extends SceneTree
+extends RefCounted
 
 # Synopsis:
 # Check that main.gd compiles, and write an @error_raised event for each error Godot finds in it.
+# bin/build.gd calls check(), so the check needs no Godot launch of its own.
 
 # Arguments:
-# Godot's user arguments: the path of main.gd, inside the project folder, then the path of the file to write the events to.
+# The path of main.gd, inside the project folder, the path of the file to write the events to,
+# and the path of the file to write the error messages to.
 
 # Output:
-# Exits with 0 if main.gd compiles, and with 1 otherwise.
-# For each error it also prints `main.gd:<line>: <message>`.
+# Returns true if main.gd compiles, and false otherwise.
+# For each error it also writes the line `main.gd:<line>: <message>` to the messages file.
 
 # Example:
-# godot --headless --path program -s bin/check.gd -- program/main.gd events.txt
+# preload("check.gd").check("/solution/main.gd", "/tmp/events", "/tmp/messages")
 
 # Godot calls every error in a script a "Parse Error", whether the parser or the analyser found it.
 # If the parser fails, Godot reports its first error and doesn't analyse the script.
@@ -31,11 +33,10 @@ class Errors:
 			found.append([line, rationale if rationale != "" else code])
 
 
-func _initialize() -> void:
-	var args := OS.get_cmdline_user_args()
-	var source := FileAccess.get_file_as_string(args[0])
+static func check(main_path: String, events_path: String, messages_path: String) -> bool:
+	var source := FileAccess.get_file_as_string(main_path)
 	var line_count := source.split("\n").size()
-	var copy_path: String = args[0].get_base_dir().path_join(".worlds-check.gd")
+	var copy_path := main_path.get_base_dir().path_join(".worlds-check.gd")
 	var copy := FileAccess.open(copy_path, FileAccess.WRITE)
 	copy.store_string(source + SENTINEL)
 	copy.close()
@@ -59,17 +60,16 @@ func _initialize() -> void:
 	if found.is_empty() and not errors.found.is_empty() and not parsed:
 		found.append(errors.found[0])
 
-	var events := PackedStringArray()
+	var events := FileAccess.open(events_path, FileAccess.WRITE)
+	var messages := FileAccess.open(messages_path, FileAccess.WRITE)
 	for error in found:
 		var message: String = error[1].trim_prefix("Parse Error: ").trim_prefix("Compile Error: ")
-		print("main.gd:%d: %s" % [error[0], message])
+		messages.store_line("main.gd:%d: %s" % [error[0], message])
 		var kind := "compile" if parsed else "syntax"
-		events.append("\t".join(["@error_raised", kind, str(error[0]) if error[0] > 0 else "", "", _escape(message), "file", "main.gd"]))
-	var file := FileAccess.open(args[1], FileAccess.WRITE)
-	for event in events:
-		file.store_line(event)
-	file.close()
-	quit(1 if found else 0)
+		events.store_line("\t".join(["@error_raised", kind, str(error[0]) if error[0] > 0 else "", "", _escape(message), "file", "main.gd"]))
+	events.close()
+	messages.close()
+	return found.is_empty()
 
 
 static func _escape(text: String) -> String:
